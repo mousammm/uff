@@ -4,18 +4,39 @@
 
 #include <X11/Xlib.h>
 
-static Display *dpy;
+Display *dpy;
+int screen;
+Window root; 
 
-int main(void) {
-
-    // open display
-    // NULL => getenv("DISPLAY")
-    dpy = XOpenDisplay(NULL);
-    if (!dpy) {
-        fprintf(stderr, "Failed to open a display\n");
+int
+xerror(Display *dpy, XErrorEvent *ee)
+{
+    if (ee->error_code == BadAccess) {
+        fprintf(stderr, "Quiting, another wm running?!\n");
         exit(EXIT_FAILURE);
     }
 
+    return 0;
+}
+
+int
+main(void)
+{
+    // Open display
+    dpy = XOpenDisplay(NULL);
+    if (!dpy) {
+        fprintf(stderr, "Cannot open display!\n");
+        exit(EXIT_FAILURE);
+    }
+
+    XSetErrorHandler(xerror);
+
+    // Screen and root window
+    screen = DefaultScreen(dpy);
+    root = RootWindow(dpy, screen);
+
+    XSelectInput(dpy, root, SubstructureRedirectMask | SubstructureNotifyMask);
+    XSync(dpy, False);
 
     XCloseDisplay(dpy);
 
