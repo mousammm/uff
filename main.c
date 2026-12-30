@@ -5,9 +5,59 @@
 #include <X11/Xlib.h>
 #include <X11/Xproto.h>
 
+#define MAX_CLIENTS 256
+
+typedef struct { Window win; } Client;
+
+Client clients[MAX_CLIENTS];
+size_t client_count = 0;
+
+void add_client(Window win)
+{
+    // if client already in array return
+    for (size_t i = 0; i < client_count; ++i) {
+        if (clients[i].win == win) return; 
+    }
+
+    // add new client
+    if (client_count < MAX_CLIENTS) {
+        clients[client_count++].win = win;
+    }
+}
+
+void remove_client(Window win)
+{
+    for (size_t i = 0; i < client_count; ++i) {
+        if (clients[i].win == win) {
+            clients[i] = clients[--client_count]; 
+            return;
+        }
+    }
+}
+
 Display *dpy;
 int screen;
 Window root; 
+
+void tile()
+{
+    if (client_count == 0) { return; }
+
+    int sw = DisplayWidth(dpy, screen);
+    int sh = DisplayHeight(dpy, screen);
+
+    if (client_count == 1) {
+        if (0) {
+            XSetWindowBorderWidth(dpy, clients[0].win, 10);
+        }
+        XMoveResizeWindow(dpy, clients[0].win, 0, 0, sw, sh);
+        XFlush(dpy);
+        return; 
+    }
+
+    XMoveResizeWindow(dpy, clients[0].win, 0, 0, sw/2, sh);
+    XMoveResizeWindow(dpy, clients[1].win, sw/2, 0, sw/2, sh);
+}
 
 int (*x_error_xlib)(Display *, XErrorEvent *);
 
@@ -59,8 +109,29 @@ int main(void)
     XEvent ev;
     for (;;) {
         XNextEvent(dpy, &ev);
-        if (ev.type == MapRequest) {
-            XMapWindow(dpy, ev.xmaprequest.window);
+
+        switch (ev.type) {
+            case MapRequest: {
+                Window new_win = ev.xmaprequest.window;
+                XWindowAttributes wa;
+                if (XGetWindowAttributes(dpy, new_win, &wa) && wa.override_redirect) {
+                    XMapWindow(dpy, new_win);
+                    break;
+                }
+                add_client(new_win);
+                XMapWindow(dpy, new_win);
+                tile();
+                printf("New window = %zd\n", client_count);
+                fflush(stdout);
+                break;
+            }
+            case DestroyNotify: {
+                remove_client(ev.xdestroywindow.window);
+                tile();
+                printf("remove client = %zd\n", client_count);
+                break;
+            }
+        
         }
     }
 
