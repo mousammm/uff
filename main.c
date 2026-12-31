@@ -6,8 +6,26 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+typedef union {
+    const char **argv; // argument for spawn
+    const int    dt_n; // desktop_num
+} Arg;
+
+typedef struct {
+    unsigned int mod;
+    KeySym       keysym;
+    void (*func)(const Arg arg);
+    const Arg    arg;
+} Key;
+
 static int xerror(Display *d, XErrorEvent *e) { (void)d; (void)e; return 0; }
-void sigchld(int unused);
+
+void sigchld(int unused)
+{
+    (void)unused;
+    signal(SIGCHLD, sigchld);
+    while (waitpid(-1, NULL, WNOHANG) > 0);
+}
 
 #define ARRAY_LEN(x) (sizeof(x)/sizeof(*x))
 
@@ -41,23 +59,12 @@ void remove_client(Window win)
     }
 }
 
-Display *dpy;
-int screen,
-    screen_width,
-    screen_height;
-Window root; 
-
-typedef union {
-    const char **com;
-    const int i;
-} Arg;
-
-typedef struct {
-    unsigned int mod;
-    KeySym keysym;
-    void (*func)(const Arg arg);
-    const Arg arg;
-} Key;
+// variable
+static Display *dpy;
+static int screen;
+static int screen_width;
+static int screen_height;
+static Window root; 
 
 void spawn(const Arg arg) {
     if(fork() == 0) {
@@ -66,7 +73,7 @@ void spawn(const Arg arg) {
                 close(ConnectionNumber(dpy));
 
             setsid();
-            execvp((char*)arg.com[0],(char**)arg.com);
+            execvp((char*)arg.argv[0],(char**)arg.argv);
         }
         exit(0);
     }
@@ -109,6 +116,58 @@ void tile()
     XMoveResizeWindow(dpy, clients[1].win, sw/2, 0, sw/2-2, sh-2);
 }
 
+//
+// events
+//
+void keypress(XEvent *e)
+{
+    unsigned int clean = e->xkey.state & ~(LockMask | Mod2Mask);
+
+    for (size_t i = 0; i < ARRAY_LEN(keys); ++i) {
+        if (keys[i].mod == clean &&
+            keys[i].keysym == XLookupKeysym(&e->xkey, 0)) {
+            keys[i].func(keys[i].arg);
+            break;
+        }
+    }
+}
+
+void maprequest(XEvent *e)
+{
+    Window new_win = e->xmaprequest.window;
+    XWindowAttributes wa;
+    if (XGetWindowAttributes(dpy, new_win, &wa) && wa.override_redirect) {
+        XMapWindow(dpy, new_win);
+        return;
+    }
+    add_client(new_win);
+    XMapWindow(dpy, new_win);
+    tile();
+    printf("New window = %zd\n", client_count);
+    fflush(stdout);
+}
+
+void destroynotify(XEvent *e)
+{
+}
+
+void configurenotify(XEvent *e)
+{
+    // do nothing
+}
+
+void configurerequest(XEvent *e)
+{
+}
+
+static void (*events[LASTEvent])(XEvent *e) = {
+    [KeyPress]          = keypress,
+    [MapRequest]        = maprequest,
+    [DestroyNotify]     = destroynotify,
+    [ConfigureNotify]   = configurenotify,
+    [ConfigureRequest]  = configurerequest
+};
+
 int main(void)
 {
     if(!(dpy = XOpenDisplay(NULL))) {
@@ -131,61 +190,9 @@ int main(void)
     XEvent ev;
     for (;;) {
         XNextEvent(dpy, &ev);
-
-        switch (ev.type) {
-        case KeyPress: {
-            unsigned int clean = ev.xkey.state & ~(LockMask | Mod2Mask);
-
-            for (size_t i = 0; i < ARRAY_LEN(keys); ++i) {
-                if (keys[i].mod == clean &&
-                    keys[i].keysym == XLookupKeysym(&ev.xkey, 0)) {
-                    keys[i].func(keys[i].arg);
-                    break;
-                }
-            }
-            break;
-        }
-
-        case MapRequest: {
-            Window new_win = ev.xmaprequest.window;
-            XWindowAttributes wa;
-            if (XGetWindowAttributes(dpy, new_win, &wa) && wa.override_redirect) {
-                XMapWindow(dpy, new_win);
-                break;
-            }
-            add_client(new_win);
-            XMapWindow(dpy, new_win);
-            tile();
-            printf("New window = %zd\n", client_count);
-            fflush(stdout);
-            break;
-        }
-
-        case DestroyNotify: {
-            remove_client(ev.xdestroywindow.window);
-            tile();
-            printf("remove client = %zd\n", client_count);
-            break;
-        }
-
-        case ConfigureNotify:
-            printf("TODO: ConfigureNotify to be done\n");
-            break;
-
-        case ConfigureRequest:
-            printf("TODO: ConfigureRequest to be done\n");
-            break;
-
-        }
+        if (events[ev.type]) { events[ev.type](&ev); }
     }
 
     XCloseDisplay(dpy);
     exit(EXIT_SUCCESS);
-}
-
-void sigchld(int unused)
-{
-    (void)unused;
-    signal(SIGCHLD, sigchld);
-    while (waitpid(-1, NULL, WNOHANG) > 0);
 }

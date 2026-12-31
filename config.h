@@ -19,8 +19,8 @@ const char *dmenucmd[] = {"dmenu_run", NULL};
 const char *terminal[] = {"st", NULL};
 
 Key keys[] = {
-    { MOD,           XK_p,      spawn, {.com = dmenucmd}},
-    { MOD|ShiftMask, XK_Return, spawn, {.com = terminal}},
+    { MOD,           XK_p,      spawn, {.argv = dmenucmd}},
+    { MOD|ShiftMask, XK_Return, spawn, {.argv = terminal}},
 };
 
 #endif // !CONFIG_H__
