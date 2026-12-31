@@ -6,6 +6,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+#define ARRAY_LEN(x) (sizeof(x)/sizeof(*x))
+
 typedef union {
     const char **argv; // argument for spawn
     const int    dt_n; // desktop_num
@@ -18,6 +20,36 @@ typedef struct {
     const Arg    arg;
 } Key;
 
+//
+// variables
+//
+static Display *dpy;
+static int screen;
+static int screen_width;
+static int screen_height;
+static Window root; 
+
+//
+// core functions
+//
+void spawn(const Arg arg) {
+    if(fork() == 0) {
+        if(fork() == 0) {
+            if(dpy)
+                close(ConnectionNumber(dpy));
+
+            setsid();
+            execvp((char*)arg.argv[0],(char**)arg.argv);
+        }
+        exit(0);
+    }
+}
+
+#include "config.h"
+
+//
+// setup function
+//
 static int xerror(Display *d, XErrorEvent *e) { (void)d; (void)e; return 0; }
 
 void sigchld(int unused)
@@ -27,8 +59,23 @@ void sigchld(int unused)
     while (waitpid(-1, NULL, WNOHANG) > 0);
 }
 
-#define ARRAY_LEN(x) (sizeof(x)/sizeof(*x))
+void grab_keys(void)
+{
+    unsigned int mods[] = { 0, LockMask, Mod2Mask, LockMask|Mod2Mask };
+    for (size_t i = 0; i < ARRAY_LEN(keys); ++i) {
+        KeyCode kc = XKeysymToKeycode(dpy, keys[i].keysym);
+        if (!kc) continue;
+        for (int m = 0; m < 4; ++m)
+            XGrabKey(dpy, kc, keys[i].mod | mods[m], root, True,
+                     GrabModeAsync, GrabModeAsync);
+    }
+}
 
+//
+// Window stuff
+// double linked list to store the window
+// append window etc ?
+//
 #define MAX_CLIENTS 256
 
 typedef struct { Window win; } Client;
@@ -58,41 +105,6 @@ void remove_client(Window win)
         }
     }
 }
-
-// variable
-static Display *dpy;
-static int screen;
-static int screen_width;
-static int screen_height;
-static Window root; 
-
-void spawn(const Arg arg) {
-    if(fork() == 0) {
-        if(fork() == 0) {
-            if(dpy)
-                close(ConnectionNumber(dpy));
-
-            setsid();
-            execvp((char*)arg.argv[0],(char**)arg.argv);
-        }
-        exit(0);
-    }
-}
-
-#include "config.h"
-
-void grab_keys(void)
-{
-    unsigned int mods[] = { 0, LockMask, Mod2Mask, LockMask|Mod2Mask };
-    for (size_t i = 0; i < ARRAY_LEN(keys); ++i) {
-        KeyCode kc = XKeysymToKeycode(dpy, keys[i].keysym);
-        if (!kc) continue;
-        for (int m = 0; m < 4; ++m)
-            XGrabKey(dpy, kc, keys[i].mod | mods[m], root, True,
-                     GrabModeAsync, GrabModeAsync);
-    }
-}
-
 
 void tile()
 {
@@ -149,15 +161,20 @@ void maprequest(XEvent *e)
 
 void destroynotify(XEvent *e)
 {
+    (void)(e);
+    fprintf(stderr, "destroynotify::Not implemented yet\n");
 }
 
 void configurenotify(XEvent *e)
 {
-    // do nothing
+    (void)(e);
+    fprintf(stderr, "configurenotify::Not implemented yet\n");
 }
 
 void configurerequest(XEvent *e)
 {
+    (void)(e);
+    fprintf(stderr, "configurerequest::Not implemented yet\n");
 }
 
 static void (*events[LASTEvent])(XEvent *e) = {
@@ -176,7 +193,7 @@ int main(void)
     }
 
     XSetErrorHandler(xerror);
-    sigchld(0); // kill zombie process?
+    sigchld(0);
 
     screen        = DefaultScreen(dpy);
     root          = RootWindow(dpy, screen);
