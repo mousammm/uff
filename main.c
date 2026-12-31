@@ -3,7 +3,6 @@
 #include <stdbool.h>
 
 #include <X11/Xlib.h>
-#include <X11/Xproto.h>
 
 #define MAX_CLIENTS 256
 
@@ -36,7 +35,9 @@ void remove_client(Window win)
 }
 
 Display *dpy;
-int screen;
+int screen,
+    screen_width,
+    screen_height;
 Window root; 
 
 void tile()
@@ -47,64 +48,37 @@ void tile()
     int sh = DisplayHeight(dpy, screen);
 
     if (client_count == 1) {
-        if (0) {
-            XSetWindowBorderWidth(dpy, clients[0].win, 10);
-        }
-        XMoveResizeWindow(dpy, clients[0].win, 0, 0, sw, sh);
+        XSetWindowBorderWidth(dpy, clients[0].win, 1);
+
+//#define FOCUS           "rgb:bc/57/66"
+        XSetWindowBorder(dpy,clients[0].win,0xbc5766);
+        XMoveResizeWindow(dpy, clients[0].win, 0, 0, sw-2, sh-2);
         XFlush(dpy);
         return; 
     }
 
-    XMoveResizeWindow(dpy, clients[0].win, 0, 0, sw/2, sh);
-    XMoveResizeWindow(dpy, clients[1].win, sw/2, 0, sw/2, sh);
+    XMoveResizeWindow(dpy, clients[0].win, 0, 0, sw/2-2, sh-2);
+
+    XSetWindowBorderWidth(dpy, clients[1].win, 1);
+    XSetWindowBorder(dpy,clients[1].win,0xFFFFFF);
+    XMoveResizeWindow(dpy, clients[1].win, sw/2, 0, sw/2-2, sh-2);
 }
 
-int (*x_error_xlib)(Display *, XErrorEvent *);
-
-int x_error_startup(Display *dpy, XErrorEvent *ee)
-{
-    (void)dpy; (void)ee;
-    fprintf(stderr, "Quitting, another wm running?!\n");
-    exit(EXIT_FAILURE);
-}
-
-int x_error_runtime(Display *dpy, XErrorEvent *ee)
-{
-	if (ee->error_code == BadWindow
-	|| (ee->request_code == X_SetInputFocus && ee->error_code == BadMatch)
-	|| (ee->request_code == X_PolyText8 && ee->error_code == BadDrawable)
-	|| (ee->request_code == X_PolyFillRectangle && ee->error_code == BadDrawable)
-	|| (ee->request_code == X_PolySegment && ee->error_code == BadDrawable)
-	|| (ee->request_code == X_ConfigureWindow && ee->error_code == BadMatch)
-	|| (ee->request_code == X_GrabButton && ee->error_code == BadAccess)
-	|| (ee->request_code == X_GrabKey && ee->error_code == BadAccess)
-	|| (ee->request_code == X_CopyArea && ee->error_code == BadDrawable)) { 
-        return 0; 
-    }
-
-	fprintf(stderr, "FATAL_ERROR: request_code(%d), error_code(%d)\n", ee->request_code, ee->error_code);
-
-	return x_error_xlib(dpy, ee); /* may call exit */
-}
+static int xerror() { return 0; };
 
 int main(void)
 {
-    // Open display
-    dpy = XOpenDisplay(NULL);
-    if(!dpy) {
-        fprintf(stderr, "Cannot open display!\n");
-        exit(EXIT_FAILURE);
-    }
+    if(!(dpy = XOpenDisplay(NULL))) exit(EXIT_FAILURE);
 
-    // Screen and root window
-    screen = DefaultScreen(dpy);
-    root = RootWindow(dpy, screen);
+    XSetErrorHandler(xerror);
 
-    x_error_xlib = XSetErrorHandler(x_error_startup);
-    XSelectInput(dpy, root, SubstructureRedirectMask);
-    XSync(dpy, False);
-    XSetErrorHandler(x_error_runtime);
-    XSync(dpy, False);
+    screen        = DefaultScreen(dpy);
+    root          = RootWindow(dpy, screen);
+    screen_width  = XDisplayWidth(dpy, screen);
+    screen_height = XDisplayHeight(dpy, screen);
+
+    XSelectInput(dpy,  root, SubstructureRedirectMask);
+    XDefineCursor(dpy, root, XCreateFontCursor(dpy, 68));
 
     XEvent ev;
     for (;;) {
