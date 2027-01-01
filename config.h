@@ -7,6 +7,8 @@
     #define MOD Mod1Mask // Alt
 #endif
 
+#define MASTER_SIZE 0.5
+
 // colors
 #define COLOR_FOCUS   0xbc5766
 #define COLOR_UNFOCUS 0x888888
@@ -15,12 +17,21 @@
 #define BORDER_SIZE     1
 #define GAP_SIZE        1
 
-const char *dmenucmd[] = {"dmenu_run", NULL};
-const char *terminal[] = {"st", NULL};
+static const char *menu[] = {
+	"dmenu_run",
+	"-fn", "Iosevka:pixelsize=20",
+	"-l",  "20",
+	"-nb", "#060606",
+	"-sb", "#0e1415",
+	NULL
+};
+
+const char *term[] = {"st", NULL};
 
 Key keys[] = {
-    { MOD,           XK_p,      spawn, {.argv = dmenucmd}},
-    { MOD|ShiftMask, XK_Return, spawn, {.argv = terminal}},
+    { MOD,           XK_p,        spawn, {.argv = menu}},
+    { MOD|ShiftMask, XK_Return,   spawn, {.argv = term}},
+    { MOD|ShiftMask, XK_e,      quit_wm, {0}               },
 };
 
 #endif // !CONFIG_H__
