@@ -209,7 +209,4 @@ int main(void)
     // taken from sowm
     while (1 && !XNextEvent(dpy, &ev))
         if (events[ev.type]) { events[ev.type](&ev); }
-
-    XCloseDisplay(dpy);
-    exit(EXIT_SUCCESS);
 }
