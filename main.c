@@ -8,6 +8,9 @@
 
 #define ARRAY_LEN(x) (sizeof(x)/sizeof(*x))
 
+//
+// varibales
+//
 typedef union {
     const char **argv; // argument for spawn
     const int    dt_n; // desktop_num
@@ -20,20 +23,15 @@ typedef struct {
     const Arg    arg;
 } Key;
 
-//
-// variables
-//
 static Display *dpy;
 static int screen;
 static int screen_width;
 static int screen_height;
 static Window root; 
 
-static int quit = 0;
-static void quit_wm(const Arg arg) { (void)arg; quit = 1; }
-
 //
-// core functions
+// These are the func called by kemaps
+// configured in config.h
 //
 void spawn(const Arg arg) {
     if(fork() == 0) {
@@ -48,10 +46,14 @@ void spawn(const Arg arg) {
     }
 }
 
+static int quit = 0;
+static void quit_wm(const Arg arg) { (void)arg; quit = 1; }
+
 #include "config.h"
 
 //
-// setup function
+// setup function in order they are called in main
+// currently there are only 3 hopefully it dont increase
 //
 static int xerror(Display *d, XErrorEvent *e) { (void)d; (void)e; return 0; }
 
@@ -107,30 +109,50 @@ void remove_client(Window win)
     }
 }
 
-void tile()
+static void place(Window w, int cell_x, int cell_y, int cell_w, int cell_h, unsigned long border)
 {
-    if (client_count == 0) { return; }
+    int gap = GAP_SIZE;
+    XSetWindowBorderWidth(dpy, w, BORDER_SIZE);
+    XSetWindowBorder(dpy, w, border);
+    XMoveResizeWindow(dpy, w,
+        cell_x + gap,
+        cell_y + gap,
+        cell_w - 2*gap - 2*BORDER_SIZE,
+        cell_h - 2*gap - 2*BORDER_SIZE);
+}
+
+void tile(void)
+{
+    if (client_count == 0) return;
 
     int sw = DisplayWidth(dpy, screen);
     int sh = DisplayHeight(dpy, screen);
+    int mw = (int)(sw * MASTER_SIZE);
 
     if (client_count == 1) {
-        XSetWindowBorderWidth(dpy, clients[0].win, 1);
-        XSetWindowBorder(dpy,clients[0].win, COLOR_FOCUS);
-        XMoveResizeWindow(dpy, clients[0].win, 0, 0, sw-2, sh-2);
-        XFlush(dpy);
-        return; 
+        place(clients[0].win, 0, 0, sw, sh, COLOR_FOCUS);
+        return;
     }
 
-    XMoveResizeWindow(dpy, clients[0].win, 0, 0, sw/2-2, sh-2);
+    /* master cell: left, full height */
+    place(clients[0].win, 0, 0, mw, sh, COLOR_FOCUS);
 
-    XSetWindowBorderWidth(dpy, clients[1].win, 1);
-    XSetWindowBorder(dpy, clients[1].win, COLOR_UNFOCUS);
-    XMoveResizeWindow(dpy, clients[1].win, sw/2, 0, sw/2-2, sh-2);
+    /* stack column: right of master, full height, split evenly */
+    int stack_count = client_count - 1;
+    int col_x = mw;
+    int col_w = sw - mw;
+
+    for (size_t i = 1; i < client_count; ++i) {
+        int row = (int)(i - 1);
+        int cell_y = row * (sh / stack_count);
+        int cell_h = sh / stack_count;
+        place(clients[i].win, col_x, cell_y, col_w, cell_h, COLOR_UNFOCUS);
+    }
 }
 
 //
-// events
+// events func which are called infinitely in loop
+// currently we are only handling 5, only 3 are implemented
 //
 void keypress(XEvent *e)
 {
@@ -156,6 +178,9 @@ void maprequest(XEvent *e)
     add_client(new_win);
     XMapWindow(dpy, new_win);
     tile();
+
+    XSetInputFocus(dpy, new_win, RevertToPointerRoot, CurrentTime);
+
     printf("New window = %zd\n", client_count);
     fflush(stdout);
 }
@@ -164,6 +189,12 @@ void destroynotify(XEvent *e)
 {
     remove_client(e->xdestroywindow.window);
     tile();
+
+    if (client_count > 0) {
+        XSetInputFocus(dpy, clients[0].win, RevertToPointerRoot, CurrentTime);
+    } else {
+        XSetInputFocus(dpy, root, RevertToPointerRoot, CurrentTime);
+    }
 }
 
 void configurenotify(XEvent *e)
@@ -207,7 +238,6 @@ int main(void)
     grab_keys();
     XSync(dpy, False);
 
-    // taken from sowm
     while (!quit && !XNextEvent(dpy, &ev))
         if (events[ev.type]) events[ev.type](&ev);
 
