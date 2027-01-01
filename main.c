@@ -161,8 +161,8 @@ void maprequest(XEvent *e)
 
 void destroynotify(XEvent *e)
 {
-    (void)(e);
-    fprintf(stderr, "destroynotify::Not implemented yet\n");
+    remove_client(e->xdestroywindow.window);
+    tile();
 }
 
 void configurenotify(XEvent *e)
@@ -187,6 +187,8 @@ static void (*events[LASTEvent])(XEvent *e) = {
 
 int main(void)
 {
+    XEvent ev;
+
     if(!(dpy = XOpenDisplay(NULL))) {
         fprintf(stderr, "Cannot open display\n");
         exit(EXIT_FAILURE);
@@ -204,11 +206,9 @@ int main(void)
     grab_keys();
     XSync(dpy, False);
 
-    XEvent ev;
-    for (;;) {
-        XNextEvent(dpy, &ev);
+    // taken from sowm
+    while (1 && !XNextEvent(dpy, &ev))
         if (events[ev.type]) { events[ev.type](&ev); }
-    }
 
     XCloseDisplay(dpy);
     exit(EXIT_SUCCESS);
