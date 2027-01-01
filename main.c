@@ -29,6 +29,9 @@ static int screen_width;
 static int screen_height;
 static Window root; 
 
+static int quit = 0;
+static void quit_wm(const Arg arg) { (void)arg; quit = 1; }
+
 //
 // core functions
 //
@@ -73,8 +76,6 @@ void grab_keys(void)
 
 //
 // Window stuff
-// double linked list to store the window
-// append window etc ?
 //
 #define MAX_CLIENTS 256
 
@@ -207,6 +208,9 @@ int main(void)
     XSync(dpy, False);
 
     // taken from sowm
-    while (1 && !XNextEvent(dpy, &ev))
-        if (events[ev.type]) { events[ev.type](&ev); }
+    while (!quit && !XNextEvent(dpy, &ev))
+        if (events[ev.type]) events[ev.type](&ev);
+
+    XCloseDisplay(dpy);
+    exit(EXIT_SUCCESS);
 }
